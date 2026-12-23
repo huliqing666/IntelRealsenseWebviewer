@@ -162,6 +162,21 @@ class CameraManager:
             d["width"], d["height"], rs.format.z16, d["fps"]
         )
 
+        # D415 stereo infrared imagers (left/right). Keep their profile aligned
+        # with the depth stream so all five views come from the same frameset.
+        try:
+            self.config.enable_stream(
+                rs.stream.infrared, 1,
+                d["width"], d["height"], rs.format.y8, d["fps"]
+            )
+            self.config.enable_stream(
+                rs.stream.infrared, 2,
+                d["width"], d["height"], rs.format.y8, d["fps"]
+            )
+        except Exception as ir_error:
+            print(f"[CameraManager] Could not enable both IR streams: {ir_error}")
+            raise
+
         try:
             self.profile = self.pipeline.start(self.config)
             self.is_streaming = True
@@ -458,13 +473,49 @@ class CameraManager:
 
                     color_frame = frameset.get_color_frame()
                     depth_frame = frameset.get_depth_frame()
-                    if not color_frame or not depth_frame:
+                    ir_left_frame = frameset.get_infrared_frame(1)
+                    ir_right_frame = frameset.get_infrared_frame(2)
+                    if not color_frame or not depth_frame or not ir_left_frame or not ir_right_frame:
                         continue
                     D3_encoded = None
                                             # Compute displayed FPS (Color)
 
 
                     color_image = np.asanyarray(color_frame.get_data())
+                    ir_left_image = np.asanyarray(ir_left_frame.get_data())
+                    ir_right_image = np.asanyarray(ir_right_frame.get_data())
+
+                    # Keep the raw Z16 frame for measurements; create an 8-bit
+                    # grayscale preview separately for standard browser <img> display.
+                    depth_raw = np.asanyarray(depth_frame.get_data()).astype(np.uint16, copy=False)
+                    depth_units = float(depth_frame.get_units())
+                    valid_depth = depth_raw[depth_raw > 0]
+                    if valid_depth.size:
+                        depth_m = valid_depth.astype(np.float32) * depth_units
+                        depth_stats = {
+                            "valid_pixels": int(valid_depth.size),
+                            "valid_ratio": float(valid_depth.size / depth_raw.size),
+                            "min_mm": float(np.min(depth_m) * 1000.0),
+                            "max_mm": float(np.max(depth_m) * 1000.0),
+                            "mean_mm": float(np.mean(depth_m) * 1000.0),
+                            "std_mm": float(np.std(depth_m) * 1000.0)
+                        }
+                        depth_min = int(np.percentile(valid_depth, 2))
+                        depth_max = int(np.percentile(valid_depth, 98))
+                        if depth_max <= depth_min:
+                            depth_max = depth_min + 1
+                        depth_raw_preview = np.clip(
+                            (depth_raw.astype(np.float32) - depth_min) * 255.0 /
+                            (depth_max - depth_min), 0, 255
+                        ).astype(np.uint8)
+                    else:
+                        depth_stats = {
+                            "valid_pixels": 0, "valid_ratio": 0.0,
+                            "min_mm": 0.0, "max_mm": 0.0,
+                            "mean_mm": 0.0, "std_mm": 0.0
+                        }
+                        depth_raw_preview = np.zeros(depth_raw.shape, dtype=np.uint8)
+
                     depth_colorized = rs.colorizer().colorize(depth_frame)
                     depth_image = np.asanyarray(depth_colorized.get_data())
                     if self.stream3D:
@@ -545,9 +596,15 @@ class CameraManager:
 
                     _, color_buf = cv2.imencode(".jpg", color_image)
                     _, depth_buf = cv2.imencode(".jpg", depth_image)
+                    _, ir_left_buf = cv2.imencode(".jpg", ir_left_image)
+                    _, ir_right_buf = cv2.imencode(".jpg", ir_right_image)
+                    _, depth_raw_buf = cv2.imencode(".png", depth_raw_preview)
 
                     color_encoded = base64.b64encode(color_buf).decode("utf-8")
                     depth_encoded = base64.b64encode(depth_buf).decode("utf-8")
+                    ir_left_encoded = base64.b64encode(ir_left_buf).decode("utf-8")
+                    ir_right_encoded = base64.b64encode(ir_right_buf).decode("utf-8")
+                    depth_raw_encoded = base64.b64encode(depth_raw_buf).decode("utf-8")
                     
 
                     # Gather metadata if toggled
@@ -563,6 +620,10 @@ class CameraManager:
                     yield {
                         "color": color_encoded,
                         "depth": depth_encoded,
+                        "ir_left": ir_left_encoded,
+                        "ir_right": ir_right_encoded,
+                        "depth_raw": depth_raw_encoded,
+                        "depth_stats": depth_stats,
                         "metadata": {
                             "rgb": lines_rgb,
                             "depth": lines_depth

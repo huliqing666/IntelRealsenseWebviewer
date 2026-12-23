@@ -1,5 +1,5 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
-import { WebSocketService } from '../../services/web-socket.service';
+import { WebSocketService, DepthStats } from '../../services/web-socket.service';
 import { HttpConfigService } from '../../services/http-config.service';
 import { SidebarControlsComponent } from '../sidebar-controls/sidebar-controls.component';
 import { CamStreamsComponent } from '../cam-streams/cam-streams.component';
@@ -53,6 +53,10 @@ export class CamViewerComponent implements OnInit, OnDestroy{
   // Streamed images
   depthImageUrl: string = '';
   colorImageUrl: string = '';
+  irLeftImageUrl = '';
+  irRightImageUrl = '';
+  depthRawImageUrl = '';
+  depthStats: DepthStats | null = null;
   openglImageUrl: string = '';  // Store OpenGL frames
   Url3D: string = '';
 
@@ -97,19 +101,16 @@ export class CamViewerComponent implements OnInit, OnDestroy{
         this.rgbMetadataLines = frame.metadata?.rgb || [];
         this.depthMetadataLines = frame.metadata?.depth || [];
 
-        // Update frames and metadata
-        if (this.showRGB) {
-          this.colorImageUrl = 'data:image/jpeg;base64,' + frame.color;
-          this.rgbMetadataLines = frame.metadata?.rgb || [];
-        }
-        if (this.showDepth) {
-          this.depthImageUrl = 'data:image/jpeg;base64,' + frame.depth;
-          this.depthMetadataLines = frame.metadata?.depth || [];
-        }
-
-        if (this.show3D) {
-            this.Url3D = 'data:image/jpeg;base64,' + frame.D3;
-        }
+        // Five synchronized views are always updated from the same frameset.
+        this.colorImageUrl = 'data:image/jpeg;base64,' + frame.color;
+        this.irLeftImageUrl = 'data:image/jpeg;base64,' + frame.ir_left;
+        this.irRightImageUrl = 'data:image/jpeg;base64,' + frame.ir_right;
+        this.depthRawImageUrl = 'data:image/png;base64,' + frame.depth_raw;
+        this.depthImageUrl = 'data:image/jpeg;base64,' + frame.depth;
+        this.depthStats = frame.depth_stats;
+        this.rgbMetadataLines = frame.metadata?.rgb || [];
+        this.depthMetadataLines = frame.metadata?.depth || [];
+        if (frame.D3) this.Url3D = 'data:image/jpeg;base64,' + frame.D3;
       }
     });
 
@@ -122,6 +123,10 @@ export class CamViewerComponent implements OnInit, OnDestroy{
 
     this.depthImageUrl = '';
     this.colorImageUrl = '';
+    this.irLeftImageUrl = '';
+    this.irRightImageUrl = '';
+    this.depthRawImageUrl = '';
+    this.depthStats = null;
     this.openglImageUrl = '';
     this.rgbMetadataLines = [];
     this.depthMetadataLines = [];

@@ -1,77 +1,35 @@
-<!-- File: cam-streams.component.html -->
 <div class="streaming-area">
-  <!-- Main container controlling single vs double stream layout -->
-  <div class="streaming-container"
-       [class.single-stream]="(showDepth && !showRGB) || (!showDepth && showRGB) || show3D"
-       [class.double-stream]="showDepth && showRGB && !show3D">
-    
-    <!-- If nothing is toggled, show placeholder -->
-    <div *ngIf="!showDepth && !showRGB" class="placeholder-text">
-      Nothing to stream!
-    </div>
-
-    <!-- Depth Stream -->
-    <div *ngIf="showDepth && !show3D" class="stream-box">
-      <h3 class="stream-title">Depth Stream</h3>
-      <div class="img-container">
-        <ng-container *ngIf="depthImageUrl; else noDepthStream">
-          <img
-            [src]="depthImageUrl"
-            alt="Depth Stream"
-          />
-          <div class="metadata-overlay" *ngIf="depthMetadataLines.length > 0">
-            <ul>
-              <li *ngFor="let line of depthMetadataLines" 
-                  [attr.data-label]="line.split(':')[0]"
-                  [attr.data-value]="line.split(':')[1]?.trim()"></li>
-            </ul>
-          </div>
-        </ng-container>
-        <ng-template #noDepthStream>
-          <div class="no-stream-center">No depth stream available</div>
-        </ng-template>
+  <div class="five-view-grid">
+    <section class="stream-box">
+      <h3 class="stream-title">01 · RGB</h3>
+      <img *ngIf="colorImageUrl; else rgbEmpty" [src]="colorImageUrl" alt="RGB camera image">
+      <ng-template #rgbEmpty><div class="empty">Waiting for RGB…</div></ng-template>
+    </section>
+    <section class="stream-box">
+      <h3 class="stream-title">02 · IR LEFT</h3>
+      <img *ngIf="irLeftImageUrl; else irLeftEmpty" [src]="irLeftImageUrl" alt="Left infrared image">
+      <ng-template #irLeftEmpty><div class="empty">Waiting for IR Left…</div></ng-template>
+    </section>
+    <section class="stream-box">
+      <h3 class="stream-title">03 · IR RIGHT</h3>
+      <img *ngIf="irRightImageUrl; else irRightEmpty" [src]="irRightImageUrl" alt="Right infrared image">
+      <ng-template #irRightEmpty><div class="empty">Waiting for IR Right…</div></ng-template>
+    </section>
+    <section class="stream-box">
+      <h3 class="stream-title">04 · DEPTH RAW (preview)</h3>
+      <img *ngIf="depthRawImageUrl; else rawEmpty" [src]="depthRawImageUrl" alt="Raw depth grayscale preview">
+      <ng-template #rawEmpty><div class="empty">Waiting for raw depth…</div></ng-template>
+    </section>
+    <section class="stream-box depth-color">
+      <h3 class="stream-title">05 · DEPTH COLORIZED</h3>
+      <img *ngIf="depthColorImageUrl; else colorDepthEmpty" [src]="depthColorImageUrl" alt="Colorized depth image">
+      <ng-template #colorDepthEmpty><div class="empty">Waiting for colorized depth…</div></ng-template>
+      <div class="depth-stats" *ngIf="depthStats as stats">
+        <span>有效像素 {{ stats.valid_ratio * 100 | number:'1.1-1' }}%</span>
+        <span>均值 {{ stats.mean_mm | number:'1.1-1' }} mm</span>
+        <span>标准差 {{ stats.std_mm | number:'1.2-2' }} mm</span>
+        <span>范围 {{ stats.min_mm | number:'1.0-0' }}–{{ stats.max_mm | number:'1.0-0' }} mm</span>
       </div>
-    </div>
-
-    <!-- RGB Stream -->
-    <div *ngIf="showRGB && !show3D" class="stream-box">
-      <h3 class="stream-title">RGB Stream</h3>
-      <div class="img-container">
-        <ng-container *ngIf="colorImageUrl; else noRgbStream">
-          <img
-            [src]="colorImageUrl"
-            alt="RGB Stream"
-          />
-          <div class="metadata-overlay" *ngIf="rgbMetadataLines.length > 0">
-            <ul>
-              <li *ngFor="let line of rgbMetadataLines" 
-                  [attr.data-label]="line.split(':')[0]"
-                  [attr.data-value]="line.split(':')[1]?.trim()"></li>
-            </ul>
-          </div>
-        </ng-container>
-        <ng-template #noRgbStream>
-          <div class="no-stream-center">No RGB stream available</div>
-        </ng-template>
-      </div>
-    </div>
-
-    <!-- 3D Stream -->
-    <div *ngIf="show3D" class="stream-box">
-      <h3 class="stream-title">3D Stream</h3>
-      <div class="img-container">
-        <ng-container *ngIf="Url3D; else no3DStream">
-          <img
-            [src]="Url3D"
-            alt="3D Viewer Stream"
-          />
-        </ng-container>
-        <ng-template #no3DStream>
-          <div class="no-stream-center">No 3D stream available</div>
-        </ng-template>
-      </div>
-    </div>
-
-
+    </section>
   </div>
 </div>
